@@ -1,65 +1,182 @@
-import Image from "next/image";
+'use client';
+
+import { useState, useEffect } from 'react';
+import { io, Socket } from 'socket.io-client';
+import HomePage from '@/components/HomePage';
+import ModeSelection from '@/components/ModeSelection';
+import MultiplayerMenu from '@/components/MultiplayerMenu';
+import CreateRoom from '@/components/CreateRoom';
+import JoinRoom from '@/components/JoinRoom';
+import WaitingRoom from '@/components/WaitingRoom';
+import MultiplayerGame from '@/components/MultiplayerGame';
+import GameOver from '@/components/GameOver';
+import SpaceShooter from '@/components/SpaceShooter';
+import { NetworkPlayer } from '@/types/game';
+
+type Screen =
+  | 'home'
+  | 'mode-selection'
+  | 'multiplayer-menu'
+  | 'create-room'
+  | 'join-room'
+  | 'waiting-room'
+  | 'game-solo'
+  | 'game-multiplayer'
+  | 'game-over';
 
 export default function Home() {
-  return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
+  const [currentScreen, setCurrentScreen] = useState<Screen>('home');
+  const [socket, setSocket] = useState<Socket | null>(null);
+  const [roomCode, setRoomCode] = useState('');
+  const [currentPlayer, setCurrentPlayer] = useState<NetworkPlayer | null>(null);
+  const [players, setPlayers] = useState<NetworkPlayer[]>([]);
+  const [hostId, setHostId] = useState('');
+  const [gameOverData, setGameOverData] = useState<{ teamScore: number; players: NetworkPlayer[] } | null>(null);
+
+  // Initialize Socket.io
+  useEffect(() => {
+    const socketInstance = io();
+    setSocket(socketInstance);
+
+    return () => {
+      socketInstance.disconnect();
+    };
+  }, []);
+
+  const resetToHome = () => {
+    setCurrentScreen('home');
+    setRoomCode('');
+    setCurrentPlayer(null);
+    setPlayers([]);
+    setHostId('');
+    setGameOverData(null);
+  };
+
+  const handleRoomCreated = (code: string, player: NetworkPlayer) => {
+    setRoomCode(code);
+    setCurrentPlayer(player);
+    setPlayers([player]);
+    setHostId(player.id);
+    setCurrentScreen('waiting-room');
+  };
+
+  const handleRoomJoined = (code: string, player: NetworkPlayer, allPlayers: NetworkPlayer[], host: string) => {
+    setRoomCode(code);
+    setCurrentPlayer(player);
+    setPlayers(allPlayers);
+    setHostId(host);
+    setCurrentScreen('waiting-room');
+  };
+
+  const handleStartGame = () => {
+    // Don't transition yet - wait for game-started event
+    console.log('[App] Start game clicked, waiting for server confirmation...');
+  };
+
+  // Listen for game-started event
+  useEffect(() => {
+    if (!socket) return;
+
+    const handleGameStarted = () => {
+      console.log('[App] Game started event received, transitioning to game screen');
+      setCurrentScreen('game-multiplayer');
+    };
+
+    socket.on('game-started', handleGameStarted);
+
+    return () => {
+      socket.off('game-started', handleGameStarted);
+    };
+  }, [socket]);
+
+  const handleGameOver = (teamScore: number, finalPlayers: NetworkPlayer[]) => {
+    setGameOverData({ teamScore, players: finalPlayers });
+    setCurrentScreen('game-over');
+  };
+
+  if (!socket) {
+    return (
+      <div className="min-h-screen bg-black flex items-center justify-center">
+        <div className="text-2xl font-bold text-cyan-400">Connexion au serveur...</div>
+      </div>
+    );
+  }
+
+  switch (currentScreen) {
+    case 'home':
+      return <HomePage onStartGame={() => setCurrentScreen('mode-selection')} />;
+
+    case 'mode-selection':
+      return (
+        <ModeSelection
+          onSelectSolo={() => setCurrentScreen('game-solo')}
+          onSelectMulti={() => setCurrentScreen('multiplayer-menu')}
         />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
-  );
+      );
+
+    case 'multiplayer-menu':
+      return (
+        <MultiplayerMenu
+          onCreateRoom={() => setCurrentScreen('create-room')}
+          onJoinRoom={() => setCurrentScreen('join-room')}
+          onBack={() => setCurrentScreen('mode-selection')}
+        />
+      );
+
+    case 'create-room':
+      return (
+        <CreateRoom
+          socket={socket}
+          onRoomCreated={handleRoomCreated}
+          onBack={() => setCurrentScreen('multiplayer-menu')}
+        />
+      );
+
+    case 'join-room':
+      return (
+        <JoinRoom
+          socket={socket}
+          onRoomJoined={handleRoomJoined}
+          onBack={() => setCurrentScreen('multiplayer-menu')}
+        />
+      );
+
+    case 'waiting-room':
+      return currentPlayer ? (
+        <WaitingRoom
+          socket={socket}
+          roomCode={roomCode}
+          players={players}
+          currentPlayerId={currentPlayer.id}
+          hostId={hostId}
+          onStartGame={handleStartGame}
+          onLeave={resetToHome}
+        />
+      ) : null;
+
+    case 'game-solo':
+      return <SpaceShooter />;
+
+    case 'game-multiplayer':
+      return currentPlayer ? (
+        <MultiplayerGame
+          socket={socket}
+          roomCode={roomCode}
+          currentPlayerId={currentPlayer.id}
+          onGameOver={handleGameOver}
+        />
+      ) : null;
+
+    case 'game-over':
+      return gameOverData ? (
+        <GameOver
+          teamScore={gameOverData.teamScore}
+          players={gameOverData.players}
+          onBackToHome={resetToHome}
+        />
+      ) : null;
+
+    default:
+      return <div>Error: Unknown screen</div>;
+  }
 }
